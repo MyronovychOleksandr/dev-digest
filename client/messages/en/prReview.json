@@ -97,9 +97,13 @@
       "author": "Author",
       "size": "Size",
       "score": "Score",
+      "findings": "Findings",
       "status": "Status",
       "cost": "Cost",
       "updated": "Updated"
+    },
+    "findingsPreview": {
+      "title": "{count, plural, one {# finding} other {# findings}}"
     },
     "filesCount": "{count} files",
     "errorTitle": "Couldn’t load pull requests",

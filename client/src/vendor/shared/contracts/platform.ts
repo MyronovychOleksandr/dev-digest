@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Provider } from './knowledge.js';
+import { Finding } from './findings.js';
 
 /**
  * Platform / scaffolding DTOs owned by F1:
@@ -156,6 +157,19 @@ export type Repo = z.infer<typeof Repo>;
 export const PrStatus = z.enum(['needs_review', 'reviewed', 'stale', 'open', 'closed', 'merged']);
 export type PrStatus = z.infer<typeof PrStatus>;
 
+/** The part of a finding the PR list shows in its hover preview. */
+export const PrFindingPreview = Finding.pick({
+  title: true,
+  severity: true,
+  category: true,
+  file: true,
+  start_line: true,
+  end_line: true,
+  confidence: true,
+  rationale: true,
+});
+export type PrFindingPreview = z.infer<typeof PrFindingPreview>;
+
 export const PrMeta = z.object({
   id: z.string().nullish(),
   number: z.number().int(),
@@ -174,6 +188,12 @@ export const PrMeta = z.object({
   score: z.number().int().nullish(),
   // USD cost of the run behind that latest review (list endpoint only).
   cost_usd: z.number().nullish(),
+  // Findings of each agent's latest successful review, summed per severity, plus
+  // the top few for the preview (list endpoint only; null/absent until reviewed).
+  findings_critical: z.number().int().nullish(),
+  findings_warning: z.number().int().nullish(),
+  findings_suggestion: z.number().int().nullish(),
+  findings_preview: z.array(PrFindingPreview).nullish(),
 });
 export type PrMeta = z.infer<typeof PrMeta>;
 

@@ -8,6 +8,8 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { deriveReviewStatus } from './status.js';
+import { latestAgentFindings } from './repository.js';
+import { summarizeFindings } from './helpers.js';
 
 /**
  * F1 — pulls module. PR import via Octokit (list + per-PR detail).
@@ -113,8 +115,8 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
 
     // Latest-review SCORE (+ cost of the run that produced it) per PR for the
     // list. Computed on read (no FK denorm); the list is small, so one IN-query + JS
-    // grouping is cheap. (The per-severity FINDINGS breakdown is intentionally
-    // not surfaced on the list — findings live on the PR detail page.)
+    // grouping is cheap. FINDINGS cover each agent's latest successful review, so
+    // they can come from a different set of runs than SCORE and COST.
     const prIds = rows.map((r) => r.id);
     const latestReviewByPr = new Map<string, { score: number | null; costUsd: number | null }>();
     if (prIds.length > 0) {
@@ -130,9 +132,13 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
       }
     }
 
+    const { latestReviews, findingRows } = await latestAgentFindings(container.db, prIds);
+    const findingsByPr = summarizeFindings(latestReviews, findingRows);
+
     const now = Date.now();
     return rows.map((r) => {
       const review = latestReviewByPr.get(r.id);
+      const findings = findingsByPr.get(r.id);
       return {
         id: r.id,
         number: r.number,
@@ -155,6 +161,10 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
         updated_at: r.updatedAt?.toISOString() ?? null,
         score: review ? review.score : null,
         cost_usd: review ? review.costUsd : null,
+        findings_critical: findings?.findings_critical ?? null,
+        findings_warning: findings?.findings_warning ?? null,
+        findings_suggestion: findings?.findings_suggestion ?? null,
+        findings_preview: findings?.findings_preview ?? null,
       };
     });
   });

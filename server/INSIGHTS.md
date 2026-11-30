@@ -7,6 +7,7 @@
 ## Codebase Patterns
 
 - 2026-11-26 [pattern] A run row turns terminal (`completeAgentRun`) before its trace is saved, so right after `waitForPrRuns` returns, `GET /runs/:id/trace` can still 404 → in tests poll the trace route until 200. Evidence: server/src/modules/reviews/run-executor.ts:249, server/src/modules/reviews/run-executor.ts:297, server/test/helpers/runs.ts:23
+- 2026-11-30 [pattern] A review row is inserted before its run turns `done`, so reading `reviews` alone can pick up a review of an unfinished run → when only successful reviews must count, left-join `agent_runs` and require `run_id IS NULL` (seeded reviews) or `status = 'done'`. The PR list's score/cost query does not filter this way. Evidence: server/src/modules/reviews/run-executor.ts:224, server/src/modules/reviews/run-executor.ts:249, server/src/modules/pulls/repository.ts:23
 
 ## Tool & Library Notes
 
