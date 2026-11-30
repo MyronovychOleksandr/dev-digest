@@ -8,7 +8,7 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { deriveReviewStatus } from './status.js';
-import { latestAgentFindings } from './repository.js';
+import { latestAgentFindings, prCostTotals } from './repository.js';
 import { summarizeFindings } from './helpers.js';
 
 /**
@@ -113,17 +113,16 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
       }
     }
 
-    // Latest-review SCORE (+ cost of the run that produced it) per PR for the
-    // list. Computed on read (no FK denorm); the list is small, so one IN-query + JS
-    // grouping is cheap. FINDINGS cover each agent's latest successful review, so
-    // they can come from a different set of runs than SCORE and COST.
+    // Latest-review SCORE per PR for the list. Computed on read (no FK denorm);
+    // the list is small, so one IN-query + JS grouping is cheap. SCORE, FINDINGS
+    // (each agent's latest successful review) and COST (all successful runs) can
+    // each come from a different set of runs.
     const prIds = rows.map((r) => r.id);
-    const latestReviewByPr = new Map<string, { score: number | null; costUsd: number | null }>();
+    const latestReviewByPr = new Map<string, { score: number | null }>();
     if (prIds.length > 0) {
       const reviewRows = await container.db
-        .select({ prId: t.reviews.prId, score: t.reviews.score, costUsd: t.agentRuns.costUsd })
+        .select({ prId: t.reviews.prId, score: t.reviews.score })
         .from(t.reviews)
-        .leftJoin(t.agentRuns, eq(t.agentRuns.id, t.reviews.runId))
         .where(and(inArray(t.reviews.prId, prIds), eq(t.reviews.kind, 'review')))
         .orderBy(desc(t.reviews.createdAt));
       // Rows are newest-first → first seen per PR is the latest review.
@@ -134,6 +133,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
 
     const { latestReviews, findingRows } = await latestAgentFindings(container.db, prIds);
     const findingsByPr = summarizeFindings(latestReviews, findingRows);
+    const costByPr = await prCostTotals(container.db, workspaceId, prIds);
 
     const now = Date.now();
     return rows.map((r) => {
@@ -160,7 +160,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
         opened_at: r.openedAt?.toISOString() ?? null,
         updated_at: r.updatedAt?.toISOString() ?? null,
         score: review ? review.score : null,
-        cost_usd: review ? review.costUsd : null,
+        cost_usd: costByPr.get(r.id) ?? null,
         findings_critical: findings?.findings_critical ?? null,
         findings_warning: findings?.findings_warning ?? null,
         findings_suggestion: findings?.findings_suggestion ?? null,

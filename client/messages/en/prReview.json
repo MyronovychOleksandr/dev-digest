@@ -54,7 +54,8 @@
   },
   "runCost": {
     "label": "Run cost",
-    "labelWithTokens": "Run cost · tokens in→out"
+    "labelWithTokens": "Run cost · tokens in→out",
+    "totalLabel": "Total cost of successful runs"
   },
   "smartDiff": {
     "coreLabel": "Core",
@@ -115,6 +116,7 @@
   "timeline": {
     "goToReview": "Jump to this run’s findings below",
     "openTrace": "Open run trace & logs",
-    "deleteRun": "Delete run"
+    "deleteRun": "Delete run",
+    "usage": "{tokens, number} tok · {cost}"
   }
 }
