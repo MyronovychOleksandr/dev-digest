@@ -70,3 +70,18 @@ export function summarizeFindings(
     }),
   );
 }
+
+export type PrSizeLabel = 'empty' | 'S' | 'M' | 'L' | 'XL';
+
+/** Size bucket of a pull request, for the PR list. */
+export function prSizeLabel(additions: number, deletions: number, filesCount: number): PrSizeLabel {
+  const changed = additions + deletions;
+  if (changed === 0) return 'empty';
+  if (filesCount > 50) return 'XL';
+  if (changed < 50) {
+    return 'S';
+  } else if (changed <= 300) {
+    return 'M';
+  }
+  return 'L';
+}
