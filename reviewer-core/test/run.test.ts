@@ -69,6 +69,28 @@ describe('reviewPullRequest (engine)', () => {
     expect(events.some((m) => m.includes('Citation grounding'))).toBe(true);
   });
 
+  it('sends the skills to the model and records them in the assembly', async () => {
+    const llm = new MockLLMProvider('openai', { structured: fixture });
+    const diff = await new MockGitClient().diff();
+    const sent: string[] = [];
+    const complete = llm.completeStructured.bind(llm);
+    llm.completeStructured = (req) => {
+      sent.push(...req.messages.map((m) => m.content));
+      return complete(req);
+    };
+
+    const outcome = await reviewPullRequest({
+      systemPrompt: 's',
+      model: 'gpt-4.1',
+      diff,
+      llm,
+      skills: [{ name: 'secret-gate', type: 'security', body: 'Detect sk_live' }],
+    });
+
+    expect(outcome.assembly.skills).toContain('<skill name="secret-gate" type="security">');
+    expect(sent.some((c) => c.includes(outcome.assembly.skills!))).toBe(true);
+  });
+
   it('score is deterministic from findings: a clean approve scores 100', async () => {
     // Model "approves" but reports a nonsense low score (the cheap-model bug).
     // The engine must ignore that and score the zero findings as a perfect 100.
