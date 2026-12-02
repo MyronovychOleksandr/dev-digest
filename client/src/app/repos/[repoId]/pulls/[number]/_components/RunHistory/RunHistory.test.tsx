@@ -74,3 +74,29 @@ describe("RunHistory — outcome badge", () => {
     expect(screen.getByText("running")).toBeInTheDocument();
   });
 });
+
+describe("RunHistory — usage line", () => {
+  it("shows total tokens (in + out, grouped) next to the cost", () => {
+    renderRuns([run({ tokens_in: 8000, tokens_out: 1119, cost_usd: 0.0013 })]);
+    expect(screen.getByText("9,119 tok · $0.0013")).toBeInTheDocument();
+  });
+
+  it("shows a dash for the price when the run has tokens but no cost", () => {
+    renderRuns([run({ tokens_in: 8000, tokens_out: 1119, cost_usd: null })]);
+    expect(screen.getByText("9,119 tok · —")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a failed run records zeros", { status: "failed", tokens_in: 0, tokens_out: 0 }],
+    ["a running run has nothing yet", { status: "running", tokens_in: null, tokens_out: null }],
+  ])("hides the line without tokens and cost: %s", (_name, o) => {
+    renderRuns([run({ ...o, cost_usd: null })]);
+    expect(screen.queryByText(/tok|\$|—/)).not.toBeInTheDocument();
+  });
+
+  it("shows the price alone when there are no tokens", () => {
+    renderRuns([run({ tokens_in: 0, tokens_out: 0, cost_usd: 0.0013 })]);
+    expect(screen.getByText("$0.0013")).toBeInTheDocument();
+    expect(screen.queryByText(/tok/)).not.toBeInTheDocument();
+  });
+});

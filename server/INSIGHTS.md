@@ -8,6 +8,8 @@
 
 - 2026-11-26 [pattern] A run row turns terminal (`completeAgentRun`) before its trace is saved, so right after `waitForPrRuns` returns, `GET /runs/:id/trace` can still 404 → in tests poll the trace route until 200. Evidence: server/src/modules/reviews/run-executor.ts:249, server/src/modules/reviews/run-executor.ts:297, server/test/helpers/runs.ts:23
 - 2026-11-30 [pattern] A review row is inserted before its run turns `done`, so reading `reviews` alone can pick up a review of an unfinished run → when only successful reviews must count, left-join `agent_runs` and require `run_id IS NULL` (seeded reviews) or `status = 'done'`. The PR list's score/cost query does not filter this way. Evidence: server/src/modules/reviews/run-executor.ts:224, server/src/modules/reviews/run-executor.ts:249, server/src/modules/pulls/repository.ts:23
+- 2026-11-30 [pattern] Correction to 2026-11-30 "A review row is inserted": only the PR list's score query still reads reviews unfiltered; cost is now summed from `agent_runs` with `status = 'done'`. Evidence: server/src/modules/pulls/routes.ts:124, server/src/modules/pulls/repository.ts:21
+- 2026-11-30 [pattern] A run that ends in the executor as failed or cancelled stores `tokens_in`/`tokens_out` = 0, while a running or boot-reaped run keeps NULL → treat 0 and NULL alike as "no usage" when showing or aggregating tokens. Evidence: server/src/modules/reviews/run-executor.ts:87, server/src/modules/reviews/run-executor.ts:312, server/src/modules/reviews/repository/run.repo.ts:108
 
 ## Tool & Library Notes
 

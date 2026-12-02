@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit } from "@devdigest/shared";
+import { formatCost } from "@/lib/format-run";
 
 /**
  * PR timeline — every agent run interleaved with the PR's commits, newest-first
@@ -77,6 +78,17 @@ type TimelineItem =
   | { kind: "run"; ts: number; run: RunSummary }
   | { kind: "commit"; ts: number; commit: PrCommit };
 
+/**
+ * A run's usage line: total tokens + cost ("—" when unpriced). Failed and
+ * cancelled runs record 0 tokens, so 0 counts as no usage. A price without
+ * tokens shows alone; with neither there is no line (null).
+ */
+function usageOf(run: RunSummary, t: ReturnType<typeof useTranslations<"prReview">>): string | null {
+  const tokens = (run.tokens_in ?? 0) + (run.tokens_out ?? 0);
+  if (tokens > 0) return t("timeline.usage", { tokens, cost: formatCost(run.cost_usd) });
+  return run.cost_usd == null ? null : formatCost(run.cost_usd);
+}
+
 /** Epoch ms for sorting; unparseable / missing timestamps sort last. */
 function tsOf(s: string | null | undefined): number {
   if (!s) return 0;
@@ -149,6 +161,7 @@ export function RunHistory({
         const r = item.run;
         const o = outcomeOf(r);
         const settled = r.status === "done";
+        const usage = usageOf(r, t);
         return (
           <div key={`run:${r.run_id}`} style={rowStyle}>
             <Badge color={o.color} bg={o.bg} icon={o.icon}>
@@ -197,6 +210,7 @@ export function RunHistory({
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>
               {r.ran_at && <span>{new Date(r.ran_at).toLocaleTimeString()}</span>}
+              {usage && <span className="mono tnum">{usage}</span>}
             </div>
             <button
               type="button"

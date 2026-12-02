@@ -38,14 +38,14 @@ function renderRow(o: Partial<PrMeta>) {
 }
 
 describe("PRRow — cost column", () => {
-  it("shows the latest review's cost", () => {
+  it("shows the total cost of the PR's successful runs", () => {
     renderRow({ cost_usd: 0.012 });
-    expect(screen.getByTitle("Run cost")).toHaveTextContent("$0.012");
+    expect(screen.getByTitle("Total cost of successful runs")).toHaveTextContent("$0.012");
   });
 
   it.each([null, undefined])("shows a dash when the cost is %s", (cost_usd) => {
     renderRow({ cost_usd });
-    expect(screen.getByTitle("Run cost")).toHaveTextContent("—");
+    expect(screen.getByTitle("Total cost of successful runs")).toHaveTextContent("—");
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });
 

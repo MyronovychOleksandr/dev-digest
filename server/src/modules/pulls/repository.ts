@@ -1,6 +1,30 @@
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sum } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+
+/**
+ * USD spent per PR: `cost_usd` summed over its successful runs. SQL `sum` skips
+ * unpriced runs, so a PR whose runs have no price maps to null (not 0); a PR
+ * without successful runs is absent.
+ */
+export async function prCostTotals(db: Db, workspaceId: string, prIds: string[]) {
+  const rows = await db
+    .select({
+      prId: t.agentRuns.prId,
+      costUsd: sum(t.agentRuns.costUsd).mapWith(Number),
+    })
+    .from(t.agentRuns)
+    .where(
+      and(
+        eq(t.agentRuns.workspaceId, workspaceId),
+        inArray(t.agentRuns.prId, prIds),
+        eq(t.agentRuns.status, 'done'),
+      ),
+    )
+    .groupBy(t.agentRuns.prId);
+
+  return new Map(rows.map((r) => [r.prId, r.costUsd]));
+}
 
 /**
  * Each agent's latest successful review per PR, plus the findings of those

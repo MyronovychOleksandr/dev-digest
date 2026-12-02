@@ -157,7 +157,7 @@ export default function PRDetailPage() {
               invalidateActiveRuns();
               invalidateRunHistory();
               refetchReviews();
-              // the PR list shows the latest review's score + cost
+              // the PR list shows the latest review's score + the total run cost
               qc.invalidateQueries({ queryKey: ["pulls", repoId] });
             }}
           />

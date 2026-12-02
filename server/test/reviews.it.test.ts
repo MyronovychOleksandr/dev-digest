@@ -285,38 +285,55 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await app.close();
   });
 
-  it('cost: the PR list shows the cost of the run behind the LATEST review', async () => {
-    const app = await appWith(REVIEW_FIXTURE);
+  /** A fresh repo + PR, a way to add runs to it, and its row in the PR list. */
+  async function costFixture(app: Awaited<ReturnType<typeof appWith>>) {
     const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const addRun = async (status: string, costUsd: number | null, prId = pr.id) => {
+      await pg.handle.db.insert(t.agentRuns).values({ workspaceId, prId, status, costUsd });
+    };
     const listed = async () =>
       (await app.inject({ method: 'GET', url: `/repos/${repo.id}/pulls` })).json()[0];
-    const addReview = async (createdAt: string, costUsd: number | null | 'no-run') => {
-      let runId: string | null = null;
-      if (costUsd !== 'no-run') {
-        const [run] = await pg.handle.db
-          .insert(t.agentRuns)
-          .values({ workspaceId, prId: pr.id, status: 'done', costUsd })
-          .returning();
-        runId = run!.id;
-      }
-      await pg.handle.db.insert(t.reviews).values({
-        workspaceId,
-        prId: pr.id,
-        runId,
-        kind: 'review',
-        score: 80,
-        createdAt: new Date(createdAt),
-      });
-    };
+    return { addRun, listed };
+  }
 
-    expect((await listed()).cost_usd).toBeNull(); // never reviewed
+  it('cost: the PR list sums the cost of all successful runs, skipping unpriced ones', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { addRun, listed } = await costFixture(app);
 
-    await addReview('2026-06-02T00:00:00Z', 0.0123);
-    await addReview('2026-06-01T00:00:00Z', 0.5); // inserted later, but older
-    expect((await listed()).cost_usd).toBe(0.0123);
+    expect((await listed()).cost_usd).toBeNull(); // no runs
 
-    await addReview('2026-06-03T00:00:00Z', 'no-run'); // e.g. a seeded review
-    expect((await listed()).cost_usd).toBeNull(); // no fallback to an older price
+    await addRun('done', null);
+    expect((await listed()).cost_usd).toBeNull(); // no priced run: null, not 0
+
+    await addRun('done', 0.0123);
+    await addRun('done', 0.5);
+    expect((await listed()).cost_usd).toBeCloseTo(0.5123, 10);
+
+    await addRun('done', null);
+    expect((await listed()).cost_usd).toBeCloseTo(0.5123, 10);
+    await app.close();
+  });
+
+  it('cost: only done runs of that PR count', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { addRun, listed } = await costFixture(app);
+    const { pr: otherPr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+
+    for (const status of ['failed', 'cancelled', 'running']) await addRun(status, 1);
+    await addRun('done', 2, otherPr.id);
+    expect((await listed()).cost_usd).toBeNull();
+
+    await addRun('done', 0.25);
+    expect((await listed()).cost_usd).toBe(0.25);
+    await app.close();
+  });
+
+  it('cost: a recorded 0 (free model) is a price, not unknown', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { addRun, listed } = await costFixture(app);
+
+    await addRun('done', 0);
+    expect((await listed()).cost_usd).toBe(0);
     await app.close();
   });
 
