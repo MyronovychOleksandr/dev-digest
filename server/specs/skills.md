@@ -116,6 +116,6 @@ Test Quality Reviewer і API Contract Reviewer створюються рукам
 
 1. З кореня репо: `docker compose up -d`.
 2. Залежності, якщо їх немає: `npm ci` у `reviewer-core/`, `pnpm install` у `server/` та `client/`. Мають бути `server/.env` і `client/.env`.
-3. Міграції, у `server/`: `pnpm exec drizzle-kit migrate` (`pnpm db:migrate` на Windows мовчки нічого не робить). Для вже ініціалізованої БД.
+3. Міграції, у `server/`: `pnpm db:migrate` і `pnpm db:seed` на Windows мовчки нічого не роблять. Потрібен локальний обхідний скрипт (поза git) `server/local/db.ts`: `pnpm exec tsx local/db.ts migrate`. `DATABASE_URL` береться з `server/.env`; порт Postgres може бути перевизначений у `docker-compose.override.yml`.
 4. Два термінали: `pnpm dev` у `server/` (:3001) і `pnpm dev` у `client/` (:3000).
 5. Створити обох агентів, прогнати на PR, відкрити trace. Вимкнути один skill і прогнати ще раз: його немає, токенів менше. Змінити порядок і перевірити порядок блоків. Прогони з реальним `OPENROUTER_API_KEY` платні.
