@@ -17,6 +17,12 @@ export function traceLog(trace: RunTrace | undefined): LogLine[] {
   return trace?.log.map((l) => ({ t: l.t, k: l.kind as LogLine["k"], m: l.msg })) ?? [];
 }
 
+/** Model calls of a map-reduce run (the skills block is sent in each), else 1. */
+export function modelCalls(trace: RunTrace): number {
+  const mapReduce = trace.tool_calls.filter((c) => c.meta === "map-reduce").length;
+  return Math.max(mapReduce, 1);
+}
+
 /** Seconds-formatted duration. */
 export function formatSeconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;

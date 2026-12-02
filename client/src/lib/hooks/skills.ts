@@ -65,6 +65,7 @@ export function useDeleteSkill() {
       qc.invalidateQueries({ queryKey: ["skills"] });
       // Deleting unlinks the skill from every agent, so their counts change.
       qc.invalidateQueries({ queryKey: ["agents"] });
+      qc.invalidateQueries({ queryKey: ["agent-skills"] });
     },
   });
 }

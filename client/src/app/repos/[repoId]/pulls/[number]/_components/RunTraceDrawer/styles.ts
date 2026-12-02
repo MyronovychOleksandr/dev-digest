@@ -65,6 +65,15 @@ export const s = {
   promptHead: { display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", cursor: "pointer" } satisfies CSSProperties,
   promptDot: (color: string): CSSProperties => ({ width: 7, height: 7, borderRadius: 2, background: color }),
   promptLabel: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  promptSummary: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  skillList: {
+    margin: 0,
+    padding: "10px 12px 10px 32px",
+    fontSize: 12,
+    lineHeight: 1.7,
+    borderTop: "1px solid var(--border)",
+  } satisfies CSSProperties,
+  skillMeta: { color: "var(--text-muted)" } satisfies CSSProperties,
   promptToggle: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   promptPre: {
     margin: 0,
