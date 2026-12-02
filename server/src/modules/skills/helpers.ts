@@ -58,7 +58,7 @@ function parseArchive(filename: string, bytes: Uint8Array): SkillImportPreview {
   const content = readZip(bytes, (f) => f.name === chosen.name).files[chosen.name];
   if (!content) throw new ValidationError('The archive is damaged');
 
-  const folder = chosen.name.split('/').slice(0, -1).pop();
+  const folder = pathParts(chosen.name).slice(0, -1).pop();
   const isSkillFile = baseName(chosen.name).toLowerCase() === SKILL_FILE_NAME;
   const fallbackName = isSkillFile ? (folder ?? fileStem(filename)) : fileStem(chosen.name);
   const ignored = entries.filter((e) => e !== chosen).map((e) => e.name);
@@ -70,7 +70,7 @@ function readZip(bytes: Uint8Array, extract: (file: UnzipFileInfo) => boolean) {
   try {
     const files = unzipSync(bytes, {
       filter: (file) => {
-        if (file.name.endsWith('/')) return false; // directory
+        if (/[\\/]$/.test(file.name)) return false; // directory
         entries.push(file);
         if (entries.length > MAX_ARCHIVE_ENTRIES) {
           throw new ValidationError(`The archive has more than ${MAX_ARCHIVE_ENTRIES} files`);
@@ -88,7 +88,7 @@ function readZip(bytes: Uint8Array, extract: (file: UnzipFileInfo) => boolean) {
 /** Exactly one SKILL.md; failing that, exactly one markdown file. */
 function chooseSkillEntry(entries: UnzipFileInfo[]): UnzipFileInfo {
   // macOS archives carry `__MACOSX/._name.md` metadata twins.
-  const candidates = entries.filter((e) => !e.name.startsWith('__MACOSX/'));
+  const candidates = entries.filter((e) => pathParts(e.name)[0] !== '__MACOSX');
   const named = candidates.filter((e) => baseName(e.name).toLowerCase() === SKILL_FILE_NAME);
   if (named.length > 1) throw new ValidationError('The archive has more than one SKILL.md');
   if (named[0]) return named[0];
@@ -224,8 +224,13 @@ function slugify(value: string): string {
     .replace(/-+$/, '');
 }
 
+/** Zip entries use `/`, but Windows `Compress-Archive` writes `\`. */
+function pathParts(path: string): string[] {
+  return path.split(/[\\/]/);
+}
+
 function baseName(path: string): string {
-  return path.split(/[\\/]/).pop() ?? path;
+  return pathParts(path).pop() ?? path;
 }
 
 function fileStem(path: string): string {

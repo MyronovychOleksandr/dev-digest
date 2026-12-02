@@ -2,6 +2,8 @@
 
 ## What Works
 
+- 2026-12-02 [works] For a list that saves on every click, give the mutation a per-record `scope` (saves run in click order), write the cache in `onMutate`, and refetch that list only when `isMutating` is 1 → otherwise a refetch between queued saves undoes what the user sees. Evidence: client/src/lib/hooks/agents.ts:106, client/src/lib/hooks/agents.ts:118
+
 ## What Doesn't Work
 
 ## Codebase Patterns

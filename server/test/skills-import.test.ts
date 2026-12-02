@@ -92,6 +92,23 @@ describe('parseSkillUpload — zip', () => {
     expect(preview.name).toBe('rules');
   });
 
+  it('reads Windows-made archives that separate folders with a backslash', () => {
+    const preview = parseSkillUpload(
+      'upload.zip',
+      zip({
+        'error-codes\\SKILL.md': 'text without a heading',
+        'error-codes\\scripts\\run.sh': 'x',
+        'error-codes\\scripts\\': '',
+      }),
+    );
+    expect(preview.name).toBe('error-codes');
+    expect(preview.source_path).toBe('error-codes\\SKILL.md');
+    expect(preview.ignored_files).toEqual(['error-codes\\scripts\\run.sh']);
+
+    const mac = parseSkillUpload('b.zip', zip({ 'rules.md': 'text', '__MACOSX\\._rules.md': 'junk' }));
+    expect(mac.source_path).toBe('rules.md');
+  });
+
   it.each([
     ['two SKILL.md files', zip({ 'a/SKILL.md': 'x', 'b/skill.md': 'y' }), /more than one SKILL\.md/],
     ['several .md and no SKILL.md', zip({ 'a.md': 'x', 'b.md': 'y' }), /needs a SKILL\.md/],
