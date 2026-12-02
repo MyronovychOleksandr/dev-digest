@@ -60,7 +60,7 @@ export async function listRunsForPull(
     tokens_in: run.tokensIn,
     tokens_out: run.tokensOut,
     cost_usd: run.costUsd,
-    findings_count: run.findingsCount,
+    finding_count: run.findingsCount,
     grounding: run.grounding,
     ran_at: run.ranAt ? run.ranAt.toISOString() : null,
     score: run.score,
