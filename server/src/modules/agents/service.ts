@@ -9,7 +9,8 @@ import type {
   ReviewStrategy,
 } from '@devdigest/shared';
 import { AgentsRepository } from './repository.js';
-import { toAgentDto, toAgentVersionDto } from './helpers.js';
+import { toAgentDto, toAgentVersionDto, type SkillLinkInput } from './helpers.js';
+import { ValidationError } from '../../platform/errors.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -56,13 +57,18 @@ export class AgentsService {
   }
 
   async list(workspaceId: string): Promise<Agent[]> {
-    const rows = await this.repo.list(workspaceId);
-    return rows.map(toAgentDto);
+    const [rows, counts] = await Promise.all([
+      this.repo.list(workspaceId),
+      this.repo.enabledSkillCounts(workspaceId),
+    ]);
+    return rows.map((row) => toAgentDto(row, counts.get(row.id) ?? 0));
   }
 
   async get(workspaceId: string, id: string): Promise<Agent | undefined> {
     const row = await this.repo.getById(workspaceId, id);
-    return row ? toAgentDto(row) : undefined;
+    if (!row) return undefined;
+    const counts = await this.repo.enabledSkillCounts(workspaceId);
+    return toAgentDto(row, counts.get(row.id) ?? 0);
   }
 
   /** Delete an agent (and its versions/skill-links, via cascade). */
@@ -146,34 +152,60 @@ export class AgentsService {
     }));
   }
 
-  /**
-   * Set / reorder the agent's linked skills. If `skillIds` is provided, replaces
-   * the whole set in that order. Returns the resulting ordered links.
-   */
+  /** Replace the agent's links with exactly `links`, in that order. */
+  async setSkillLinks(
+    workspaceId: string,
+    agentId: string,
+    links: SkillLinkInput[],
+  ): Promise<AgentSkillLink[] | undefined> {
+    const agent = await this.repo.getById(workspaceId, agentId);
+    if (!agent) return undefined;
+    await this.assertLinkable(
+      workspaceId,
+      links.map((l) => l.skillId),
+    );
+    const saved = await this.repo.replaceSkillLinks(workspaceId, agentId, links);
+    return saved ? this.skillLinks(agentId) : undefined;
+  }
+
+  /** Set / reorder by ids; a skill that stays linked keeps its on/off switch. */
   async setSkills(
     workspaceId: string,
     agentId: string,
     skillIds: string[],
   ): Promise<AgentSkillLink[] | undefined> {
-    const agent = await this.repo.getById(workspaceId, agentId);
-    if (!agent) return undefined;
-    await this.repo.setSkills(agentId, skillIds);
-    return this.skillLinks(agentId);
+    const current = await this.repo.linkedSkills(agentId);
+    const enabled = new Map(current.map((l) => [l.skill.id, l.enabled]));
+    return this.setSkillLinks(
+      workspaceId,
+      agentId,
+      skillIds.map((skillId) => ({ skillId, enabled: enabled.get(skillId) ?? true })),
+    );
   }
 
-  /** Link a single skill (append or set order) — additive to existing links. */
+  /** Link one skill at `order` (default: the end), keeping the other links. */
   async linkSkill(
     workspaceId: string,
     agentId: string,
     skillId: string,
     order?: number,
   ): Promise<AgentSkillLink[] | undefined> {
-    const agent = await this.repo.getById(workspaceId, agentId);
-    if (!agent) return undefined;
-    const existing = await this.repo.linkedSkills(agentId);
-    const resolvedOrder = order ?? existing.length;
-    await this.repo.linkSkill(agentId, skillId, resolvedOrder);
-    return this.skillLinks(agentId);
+    const current = await this.repo.linkedSkills(agentId);
+    const links = current
+      .filter((l) => l.skill.id !== skillId)
+      .map((l) => ({ skillId: l.skill.id, enabled: l.enabled }));
+    const enabled = current.find((l) => l.skill.id === skillId)?.enabled ?? true;
+    links.splice(Math.max(0, order ?? links.length), 0, { skillId, enabled });
+    return this.setSkillLinks(workspaceId, agentId, links);
+  }
+
+  /** Every id must be a skill of this workspace, listed once. */
+  private async assertLinkable(workspaceId: string, skillIds: string[]): Promise<void> {
+    if (new Set(skillIds).size !== skillIds.length) {
+      throw new ValidationError('A skill can be linked only once');
+    }
+    const found = await this.container.skillsRepo.existingIds(workspaceId, skillIds);
+    if (found.length !== skillIds.length) throw new ValidationError('Unknown skill id');
   }
 
   /**

@@ -1,9 +1,9 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
 import { DEFAULT_AGENT_DESCRIPTION, INITIAL_AGENT_VERSION } from './constants.js';
-import { isConfigChange } from './helpers.js';
+import { isConfigChange, sameSkillLinks, type SkillLinkInput } from './helpers.js';
 
 /**
  * A2 — agents data-access. Owns `agents`, `agent_versions`, and the
@@ -48,6 +48,9 @@ export interface LinkedSkillRow {
   order: number;
   enabled: boolean;
 }
+
+/** The database itself or an open transaction. */
+type Executor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
 
 export class AgentsRepository {
   constructor(private db: Db) {}
@@ -146,9 +149,13 @@ export class AgentsRepository {
     return row;
   }
 
-  private async snapshotVersion(row: AgentRow, version: number): Promise<void> {
-    const skills = await this.skillIdsForAgent(row.id);
-    await this.db
+  private async snapshotVersion(
+    row: AgentRow,
+    version: number,
+    db: Executor = this.db,
+  ): Promise<void> {
+    const skills = await this.skillIdsForAgent(row.id, db);
+    await db
       .insert(t.agentVersions)
       .values({
         agentId: row.id,
@@ -190,8 +197,8 @@ export class AgentsRepository {
   // ---- agent_skills link table (A2 owns the agent side) -------------------
 
   /** Skills linked to an agent, in `order` ascending. */
-  async linkedSkills(agentId: string): Promise<LinkedSkillRow[]> {
-    const rows = await this.db
+  async linkedSkills(agentId: string, db: Executor = this.db): Promise<LinkedSkillRow[]> {
+    const rows = await db
       .select({ skill: t.skills, order: t.agentSkills.order, enabled: t.agentSkills.enabled })
       .from(t.agentSkills)
       .innerJoin(t.skills, eq(t.agentSkills.skillId, t.skills.id))
@@ -200,20 +207,21 @@ export class AgentsRepository {
     return rows;
   }
 
-  async skillIdsForAgent(agentId: string): Promise<string[]> {
-    const links = await this.linkedSkills(agentId);
-    return links.map((l) => l.skill.id);
+  /** Ids of the skills enabled for an agent, in prompt order (version snapshots). */
+  async skillIdsForAgent(agentId: string, db: Executor = this.db): Promise<string[]> {
+    const links = await this.linkedSkills(agentId, db);
+    return links.filter((l) => l.enabled).map((l) => l.skill.id);
   }
 
-  /** Link a skill to an agent at a given order (idempotent: upserts order). */
-  async linkSkill(agentId: string, skillId: string, order: number): Promise<void> {
-    await this.db
-      .insert(t.agentSkills)
-      .values({ agentId, skillId, order })
-      .onConflictDoUpdate({
-        target: [t.agentSkills.agentId, t.agentSkills.skillId],
-        set: { order },
-      });
+  /** How many skills each agent of the workspace has enabled. */
+  async enabledSkillCounts(workspaceId: string): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({ agentId: t.agentSkills.agentId, total: count() })
+      .from(t.agentSkills)
+      .innerJoin(t.agents, eq(t.agentSkills.agentId, t.agents.id))
+      .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agentSkills.enabled, true)))
+      .groupBy(t.agentSkills.agentId);
+    return new Map(rows.map((r) => [r.agentId, r.total]));
   }
 
   async unlinkSkill(agentId: string, skillId: string): Promise<void> {
@@ -223,15 +231,36 @@ export class AgentsRepository {
   }
 
   /**
-   * Replace the full set of linked skills for an agent with `skillIds`, assigning
-   * order = index. Used by the "Skills" editor tab (attach/reorder). Skills not in
-   * the list are unlinked.
+   * Replace the agent's skill links; order = position in `links`. A real change
+   * bumps the agent version and snapshots it. The row lock keeps two quick saves
+   * from interleaving. Returns false if the agent is not in the workspace.
    */
-  async setSkills(agentId: string, skillIds: string[]): Promise<void> {
-    await this.db.delete(t.agentSkills).where(eq(t.agentSkills.agentId, agentId));
-    if (skillIds.length === 0) return;
-    await this.db
-      .insert(t.agentSkills)
-      .values(skillIds.map((skillId, i) => ({ agentId, skillId, order: i })));
+  async replaceSkillLinks(
+    workspaceId: string,
+    agentId: string,
+    links: SkillLinkInput[],
+  ): Promise<boolean> {
+    const where = and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, agentId));
+    return this.db.transaction(async (tx) => {
+      const [agent] = await tx.select().from(t.agents).where(where).for('update');
+      if (!agent) return false;
+
+      const current = (await this.linkedSkills(agentId, tx)).map((l) => ({
+        skillId: l.skill.id,
+        enabled: l.enabled,
+      }));
+      if (sameSkillLinks(current, links)) return true;
+
+      await tx.delete(t.agentSkills).where(eq(t.agentSkills.agentId, agentId));
+      if (links.length > 0) {
+        await tx
+          .insert(t.agentSkills)
+          .values(links.map((l, order) => ({ agentId, skillId: l.skillId, order, enabled: l.enabled })));
+      }
+      const version = agent.version + 1;
+      await tx.update(t.agents).set({ version }).where(where);
+      await this.snapshotVersion(agent, version, tx);
+      return true;
+    });
   }
 }

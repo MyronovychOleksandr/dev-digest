@@ -79,6 +79,16 @@ export function reviewToDto(
  * The TRUSTED part (ours) states the task and the non-negotiable rule: review
  * the whole diff and never withhold a security/correctness finding.
  */
+/**
+ * The skills that go into an agent's prompt, in link order: enabled for the agent
+ * AND enabled globally.
+ */
+export function activeSkills<S extends { enabled: boolean }>(
+  links: { skill: S; enabled: boolean }[],
+): S[] {
+  return links.filter((l) => l.enabled && l.skill.enabled).map((l) => l.skill);
+}
+
 export function taskLine(pull: PullRow): string {
   return (
     `Review pull request #${pull.number} "${pull.title}" by ${pull.author}. ` +
