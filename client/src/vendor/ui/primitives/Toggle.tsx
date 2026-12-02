@@ -5,17 +5,20 @@ export function Toggle({
   onChange,
   size = 18,
   disabled,
+  "aria-label": ariaLabel,
 }: {
   on: boolean;
   onChange: (v: boolean) => void;
   size?: number;
   disabled?: boolean;
+  "aria-label"?: string;
 }) {
   return (
     <button
       onClick={() => onChange(!on)}
       role="switch"
       aria-checked={on}
+      aria-label={ariaLabel}
       disabled={disabled}
       style={{
         width: size * 1.85,

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { asc, eq } from 'drizzle-orm';
 import { strToU8, zipSync } from 'fflate';
@@ -9,6 +9,7 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
+import { SkillsRepository } from '../src/modules/skills/repository.js';
 import {
   MockLLMProvider,
   MockEmbedder,
@@ -138,6 +139,23 @@ d('skills module', () => {
     expect(renamed.statusCode).toBe(409);
   });
 
+  it('answers 409 when the name is taken between the check and the insert', async () => {
+    const first = await createSkill();
+    // What a concurrent create sees: the name still looks free.
+    const check = vi.spyOn(SkillsRepository.prototype, 'getByName').mockResolvedValue(undefined);
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/skills',
+        payload: { name: first.name, description: 'd', type: 'custom', body: 'b' },
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('conflict');
+    } finally {
+      check.mockRestore();
+    }
+  });
+
   it.each([
     { name: 'Not Kebab' },
     { description: '   ' },
@@ -189,6 +207,64 @@ d('skills module', () => {
     };
     expect((await preview(1_040_000)).statusCode).toBe(200);
     expect((await preview(1_100_000)).statusCode).toBe(422);
+  });
+
+  type Tx = Parameters<Parameters<PgFixture['handle']['db']['transaction']>[0]>[0];
+
+  /**
+   * Sends `request` while another save holds the agent's row lock, and commits
+   * that save's `change` only once the request is waiting for the lock.
+   */
+  async function duringAnotherSave<T>(
+    agentId: string,
+    change: (tx: Tx) => Promise<unknown>,
+    request: () => PromiseLike<T>,
+  ): Promise<T> {
+    let pending: Promise<T> | undefined;
+    await pg.handle.db.transaction(async (tx) => {
+      await tx.select().from(t.agents).where(eq(t.agents.id, agentId)).for('update');
+      await change(tx);
+      pending = Promise.resolve(request());
+      await vi.waitFor(
+        async () => {
+          const waiting = await pg.handle.sql`
+            select 1 from pg_stat_activity where wait_event_type = 'Lock'`;
+          expect(waiting.length).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+    });
+    return pending!;
+  }
+
+  it('keeps a link saved by another request while linking one skill', async () => {
+    const agentId = await createAgent();
+    const [a, b] = [await createSkill(), await createSkill()];
+
+    const res = await duringAnotherSave(
+      agentId,
+      (tx) => tx.insert(t.agentSkills).values({ agentId, skillId: a.id, order: 0, enabled: true }),
+      () => link(agentId, { skill_id: b.id }),
+    );
+
+    expect(res.json().map((l: { skill_id: string }) => l.skill_id)).toEqual([a.id, b.id]);
+  });
+
+  it('keeps a switch flipped by another request while reordering', async () => {
+    const agentId = await createAgent();
+    const [a, b] = [await createSkill(), await createSkill()];
+    await link(agentId, { skill_ids: [a.id, b.id] });
+
+    const res = await duringAnotherSave(
+      agentId,
+      (tx) => tx.update(t.agentSkills).set({ enabled: false }).where(eq(t.agentSkills.skillId, a.id)),
+      () => link(agentId, { skill_ids: [b.id, a.id] }),
+    );
+
+    expect(res.json()).toMatchObject([
+      { skill_id: b.id, enabled: true },
+      { skill_id: a.id, enabled: false },
+    ]);
   });
 
   it('links in order, keeps the on/off switch, and versions the agent', async () => {

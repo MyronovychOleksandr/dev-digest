@@ -1,7 +1,7 @@
 import type { Container } from '../../platform/container.js';
 import type { Skill, SkillImportPreview, SkillSource, SkillType } from '@devdigest/shared';
 import { ConflictError } from '../../platform/errors.js';
-import { parseSkillUpload, toSkillDto } from './helpers.js';
+import { isSkillNameTaken, parseSkillUpload, toSkillDto } from './helpers.js';
 import type { UpdateSkill } from './repository.js';
 
 export interface CreateSkillInput {
@@ -12,6 +12,8 @@ export interface CreateSkillInput {
   source: Extract<SkillSource, 'manual' | 'imported_file'>;
   enabled?: boolean;
 }
+
+const nameTaken = (name: string) => new ConflictError(`A skill named "${name}" already exists`);
 
 export class SkillsService {
   constructor(private container: Container) {}
@@ -35,15 +37,20 @@ export class SkillsService {
    */
   async create(workspaceId: string, input: CreateSkillInput): Promise<Skill> {
     await this.assertNameFree(workspaceId, input.name);
-    const row = await this.repo.insert({
-      workspaceId,
-      name: input.name,
-      description: input.description,
-      type: input.type,
-      source: input.source,
-      body: input.body,
-      enabled: input.source === 'imported_file' ? false : (input.enabled ?? true),
-    });
+    const row = await this.repo
+      .insert({
+        workspaceId,
+        name: input.name,
+        description: input.description,
+        type: input.type,
+        source: input.source,
+        body: input.body,
+        enabled: input.source === 'imported_file' ? false : (input.enabled ?? true),
+      })
+      .catch((err: unknown) => {
+        // Another request took the name after the check above.
+        throw isSkillNameTaken(err) ? nameTaken(input.name) : err;
+      });
     return toSkillDto(row);
   }
 
@@ -74,7 +81,7 @@ export class SkillsService {
   private async assertNameFree(workspaceId: string, name: string, ownId?: string): Promise<void> {
     const existing = await this.repo.getByName(workspaceId, name);
     if (existing && existing.id !== ownId) {
-      throw new ConflictError(`A skill named "${name}" already exists`);
+      throw nameTaken(name);
     }
   }
 }

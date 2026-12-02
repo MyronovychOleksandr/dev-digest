@@ -56,6 +56,27 @@ export function sameSkillLinks(a: SkillLinkInput[], b: SkillLinkInput[]): boolea
   );
 }
 
+/** Links for `skillIds` in that order; a skill already linked keeps its switch. */
+export function reorderSkillLinks(
+  current: SkillLinkInput[],
+  skillIds: string[],
+): SkillLinkInput[] {
+  const enabled = new Map(current.map((l) => [l.skillId, l.enabled]));
+  return skillIds.map((skillId) => ({ skillId, enabled: enabled.get(skillId) ?? true }));
+}
+
+/** `current` with `skillId` placed at `order` (default: the end). */
+export function placeSkillLink(
+  current: SkillLinkInput[],
+  skillId: string,
+  order?: number,
+): SkillLinkInput[] {
+  const links = current.filter((l) => l.skillId !== skillId);
+  const enabled = current.find((l) => l.skillId === skillId)?.enabled ?? true;
+  links.splice(Math.max(0, order ?? links.length), 0, { skillId, enabled });
+  return links;
+}
+
 /** Fields whose change bumps the agent's config version (anything but `enabled`). */
 export interface ConfigChangePatch {
   name?: string;

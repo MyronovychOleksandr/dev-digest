@@ -9,7 +9,13 @@ import type {
   ReviewStrategy,
 } from '@devdigest/shared';
 import { AgentsRepository } from './repository.js';
-import { toAgentDto, toAgentVersionDto, type SkillLinkInput } from './helpers.js';
+import {
+  placeSkillLink,
+  reorderSkillLinks,
+  toAgentDto,
+  toAgentVersionDto,
+  type SkillLinkInput,
+} from './helpers.js';
 import { ValidationError } from '../../platform/errors.js';
 
 /**
@@ -158,14 +164,12 @@ export class AgentsService {
     agentId: string,
     links: SkillLinkInput[],
   ): Promise<AgentSkillLink[] | undefined> {
-    const agent = await this.repo.getById(workspaceId, agentId);
-    if (!agent) return undefined;
-    await this.assertLinkable(
+    return this.saveSkillLinks(
       workspaceId,
+      agentId,
       links.map((l) => l.skillId),
+      () => links,
     );
-    const saved = await this.repo.replaceSkillLinks(workspaceId, agentId, links);
-    return saved ? this.skillLinks(agentId) : undefined;
   }
 
   /** Set / reorder by ids; a skill that stays linked keeps its on/off switch. */
@@ -174,12 +178,8 @@ export class AgentsService {
     agentId: string,
     skillIds: string[],
   ): Promise<AgentSkillLink[] | undefined> {
-    const current = await this.repo.linkedSkills(agentId);
-    const enabled = new Map(current.map((l) => [l.skill.id, l.enabled]));
-    return this.setSkillLinks(
-      workspaceId,
-      agentId,
-      skillIds.map((skillId) => ({ skillId, enabled: enabled.get(skillId) ?? true })),
+    return this.saveSkillLinks(workspaceId, agentId, skillIds, (current) =>
+      reorderSkillLinks(current, skillIds),
     );
   }
 
@@ -190,13 +190,23 @@ export class AgentsService {
     skillId: string,
     order?: number,
   ): Promise<AgentSkillLink[] | undefined> {
-    const current = await this.repo.linkedSkills(agentId);
-    const links = current
-      .filter((l) => l.skill.id !== skillId)
-      .map((l) => ({ skillId: l.skill.id, enabled: l.enabled }));
-    const enabled = current.find((l) => l.skill.id === skillId)?.enabled ?? true;
-    links.splice(Math.max(0, order ?? links.length), 0, { skillId, enabled });
-    return this.setSkillLinks(workspaceId, agentId, links);
+    return this.saveSkillLinks(workspaceId, agentId, [skillId], (current) =>
+      placeSkillLink(current, skillId, order),
+    );
+  }
+
+  /** Check the requested ids, then apply `next` to the links as they are now. */
+  private async saveSkillLinks(
+    workspaceId: string,
+    agentId: string,
+    requestedIds: string[],
+    next: (current: SkillLinkInput[]) => SkillLinkInput[],
+  ): Promise<AgentSkillLink[] | undefined> {
+    const agent = await this.repo.getById(workspaceId, agentId);
+    if (!agent) return undefined;
+    await this.assertLinkable(workspaceId, requestedIds);
+    const saved = await this.repo.updateSkillLinks(workspaceId, agentId, next);
+    return saved ? this.skillLinks(agentId) : undefined;
   }
 
   /** Every id must be a skill of this workspace, listed once. */

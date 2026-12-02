@@ -8,6 +8,9 @@ export const MAX_SKILL_NAME_CHARS = 64;
 export const MAX_SKILL_DESCRIPTION_CHARS = 300;
 export const MAX_SKILL_BODY_CHARS = 32_000;
 
+/** Unique index on (workspace_id, name), see db/schema/skills.ts. */
+export const SKILL_NAME_UNIQUE_INDEX = 'skills_workspace_name_uq';
+
 /** Fallback when no name can be derived from an upload. */
 export const FALLBACK_SKILL_NAME = 'imported-skill';
 

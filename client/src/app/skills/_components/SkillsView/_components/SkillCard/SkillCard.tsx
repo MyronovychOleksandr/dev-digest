@@ -41,7 +41,13 @@ export function SkillCard({
           title={locked ? t("card.lockedToggle") : t("card.enabledToggle")}
           style={locked ? s.lockedToggle : undefined}
         >
-          <Toggle on={skill.enabled} onChange={onToggle} size={14} disabled={locked} />
+          <Toggle
+            on={skill.enabled}
+            onChange={onToggle}
+            size={14}
+            disabled={locked}
+            aria-label={skill.name}
+          />
         </div>
       </div>
       <div style={s.description}>{skill.description}</div>

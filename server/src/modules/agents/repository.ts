@@ -231,14 +231,15 @@ export class AgentsRepository {
   }
 
   /**
-   * Replace the agent's skill links; order = position in `links`. A real change
-   * bumps the agent version and snapshots it. The row lock keeps two quick saves
-   * from interleaving. Returns false if the agent is not in the workspace.
+   * Replace the agent's skill links with `next(current)`; order = position in
+   * that list. A real change bumps the agent version and snapshots it. The
+   * current links are read under the agent's row lock, so concurrent saves apply
+   * one after another. Returns false if the agent is not in the workspace.
    */
-  async replaceSkillLinks(
+  async updateSkillLinks(
     workspaceId: string,
     agentId: string,
-    links: SkillLinkInput[],
+    next: (current: SkillLinkInput[]) => SkillLinkInput[],
   ): Promise<boolean> {
     const where = and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, agentId));
     return this.db.transaction(async (tx) => {
@@ -249,6 +250,7 @@ export class AgentsRepository {
         skillId: l.skill.id,
         enabled: l.enabled,
       }));
+      const links = next(current);
       if (sameSkillLinks(current, links)) return true;
 
       await tx.delete(t.agentSkills).where(eq(t.agentSkills.agentId, agentId));

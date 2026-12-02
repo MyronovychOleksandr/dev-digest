@@ -11,12 +11,20 @@ import {
   MAX_SKILL_NAME_CHARS,
   MAX_UPLOAD_BYTES,
   SKILL_FILE_NAME,
+  SKILL_NAME_UNIQUE_INDEX,
 } from './constants.js';
 
 /**
  * Pure helpers for the skills module: row ⇄ DTO mapping and upload parsing.
  * No I/O: an archive is only ever read in memory, and nothing in it runs.
  */
+
+/** True for the database error of a skill name already used in the workspace. */
+export function isSkillNameTaken(err: unknown): boolean {
+  // Drizzle wraps the driver's error in `cause`.
+  const cause = (err as { cause?: { code?: string; constraint_name?: string } }).cause;
+  return cause?.code === '23505' && cause.constraint_name === SKILL_NAME_UNIQUE_INDEX;
+}
 
 export function toSkillDto(row: SkillRow): Skill {
   return {
