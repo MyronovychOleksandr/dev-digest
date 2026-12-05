@@ -16,6 +16,7 @@
 - Grounding is mandatory.
 - The score is recomputed from the findings that survive grounding.
 - External content enters the prompt only through `wrapUntrusted`.
+  - Exception: operator-approved skills go in `<skill>` blocks via `formatSkillBlock`, bounded by `SKILL_GUARD`.
 - `INJECTION_GUARD` is always appended. Don't add keyword filtering.
 
 ## Gotchas

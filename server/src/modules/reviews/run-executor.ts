@@ -1,12 +1,12 @@
 import type { Container } from '../../platform/container.js';
 import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
+import { reviewPullRequest, countBlockers, formatSkillBlock } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
-import { taskLine } from './helpers.js';
+import { activeSkills, taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
@@ -189,6 +189,24 @@ export class ReviewRunExecutor {
 
       const task = taskLine(pull) + rankNote;
 
+      // Agent skills, in link order. Token counts are estimates of the exact
+      // blocks the engine sends (once per model call).
+      const skills = activeSkills(await this.agents.linkedSkills(agent.id));
+      const countTokens = (text: string) => this.container.tokenizer.count(text);
+      const skillsUsed = skills.map((s) => ({
+        id: s.id,
+        name: s.name,
+        version: s.version,
+        tokens: countTokens(formatSkillBlock(s)),
+      }));
+      const skillsTokens = skills.length
+        ? countTokens(skills.map(formatSkillBlock).join('\n\n'))
+        : 0;
+      if (skills.length > 0) {
+        const names = skills.map((s) => s.name).join(', ');
+        runLog.info(`skills: ${skills.length} attached (${names}), ≈${skillsTokens} tokens`);
+      }
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -204,6 +222,9 @@ export class ReviewRunExecutor {
         // T1.3 — pass the callers digest only when we built one. assemblePrompt
         // omits the section when this is empty/undefined.
         ...(callersDigest ? { callers: callersDigest } : {}),
+        ...(skills.length > 0
+          ? { skills: skills.map(({ name, type, body }) => ({ name, type, body })) }
+          : {}),
         // T3 — repo skeleton, same omit-when-empty contract.
         ...(repoMap ? { repoMap } : {}),
         // PR author's description/body — untrusted; assemblePrompt wraps +
@@ -279,7 +300,12 @@ export class ReviewRunExecutor {
           findings: findingRows.length,
           grounding,
         },
-        prompt_assembly: outcome.assembly,
+        prompt_assembly: {
+          ...outcome.assembly,
+          ...(skills.length > 0
+            ? { skills_tokens: skillsTokens, skills_used: skillsUsed }
+            : {}),
+        },
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,

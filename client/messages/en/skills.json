@@ -4,98 +4,114 @@
     "crumbSkills": "Skills",
     "heading": "Skills",
     "addSkill": "Add Skill",
-    "searchPlaceholder": "Search skills…",
+    "filterPlaceholder": "Filter skills…",
     "loadError": "Could not load skills.",
+    "noMatch": "No skills match the filter.",
     "menu": {
       "fromFile": "Import from file",
-      "fromUrl": "Import from URL",
-      "community": "Search community skills…"
+      "fromScratch": "Create from scratch"
     },
     "empty": {
       "title": "No skills yet",
-      "body": "Import a skill from a file, a URL, or the community catalog.",
-      "cta": "Import from file"
+      "body": "A skill is a set of markdown rules you can attach to agents. Import one from a file or write it here.",
+      "cta": "Create from scratch"
     },
     "selectPrompt": {
       "title": "Select a skill",
-      "body": "Pick a skill on the left to preview its body."
+      "body": "Pick a skill on the left to view and edit it."
     }
   },
   "detail": {
-    "crumbSkill": "Skill",
-    "back": "← All skills",
     "loadError": "Could not load this skill.",
-    "notFound": {
-      "title": "Skill not found",
-      "body": "It may have been deleted."
-    }
-  },
-  "drawer": {
-    "title": "Add a skill",
-    "subtitle": "Import from a file, a URL, or search vetted community skills",
+    "notFound": "Skill not found",
     "tabs": {
-      "file": "From file",
-      "url": "From URL",
-      "community": "Community"
+      "config": "Config",
+      "preview": "Preview"
     },
-    "importFailed": "Import failed"
+    "version": "v{version}"
   },
-  "file": {
-    "nameLabel": "Skill name",
-    "nameHint": "Optional — derived from the first heading if blank.",
-    "namePlaceholder": "pr-quality-rubric",
-    "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Pasted content is wrapped as untrusted data — never executed as instructions.",
-    "bodyPlaceholder": "# Rule\nDescribe the rule…",
-    "importing": "Importing…",
-    "import": "Import skill",
-    "success": "Imported \"{name}\" (stored as untrusted data)."
+  "type": {
+    "rubric": "rubric",
+    "convention": "convention",
+    "security": "security",
+    "custom": "custom"
   },
-  "url": {
-    "label": "Skill URL",
-    "hint": "Fetched server-side, stored as untrusted, and left disabled until vetted.",
-    "placeholder": "https://example.com/skills/security.md",
-    "fetching": "Fetching…",
-    "import": "Import from URL",
-    "success": "Imported \"{name}\". Disabled until you vet + enable it."
+  "source": {
+    "manual": "Manual",
+    "imported_file": "Imported",
+    "imported_url": "Imported",
+    "extracted": "Extracted",
+    "community": "Community"
   },
-  "community": {
-    "searchPlaceholder": "Search community skills (e.g. security)…",
-    "allLanguages": "All languages",
-    "loadError": "Could not load community skills",
-    "retry": "Retry",
-    "noMatch": {
-      "title": "No matching skills",
-      "body": "Try a different search term."
-    },
-    "importing": "Importing…",
-    "import": "Import"
-  },
-  "listItem": {
+  "card": {
     "needsVetting": "needs vetting",
-    "vettingTitle": "Untrusted source — vet before enabling",
-    "type": {
-      "rubric": "rubric",
-      "convention": "convention",
-      "security": "security",
-      "custom": "custom"
-    },
-    "source": {
-      "manual": "Manual",
-      "extracted": "Extracted",
-      "community": "Community",
-      "imported_url": "Imported"
+    "vettingTitle": "Imported from a file: read it before enabling",
+    "enabledToggle": "Enabled",
+    "lockedToggle": "Open and review before enabling"
+  },
+  "form": {
+    "name": "Name",
+    "namePlaceholder": "pr-quality-rubric",
+    "nameHint": "kebab-case, 2–64 characters.",
+    "description": "Description",
+    "descriptionPlaceholder": "Flag …",
+    "descriptionHint": "Write it as an instruction: when the reviewer applies this rule and what it must flag. E.g. «Flag every new branch that has no test asserting it.»",
+    "type": "Type",
+    "body": "Skill body (Markdown)",
+    "bodyPlaceholder": "# Rule\nDescribe what to check…",
+    "bodyHint": "The only text sent to the model. Everything else is metadata.",
+    "tokens": "≈{count} tokens",
+    "errors": {
+      "name": "Use kebab-case: lowercase letters, digits and hyphens, 2–64 characters.",
+      "descriptionRequired": "A description is required.",
+      "descriptionTooLong": "Keep the description within {max} characters.",
+      "bodyRequired": "The skill has no text.",
+      "bodyTooLong": "The body is longer than {max} characters."
     }
   },
-  "preview": {
-    "untrustedBadge": "untrusted source",
+  "config": {
+    "title": "Configuration",
     "enabled": "Enabled",
-    "disabled": "Disabled",
-    "save": "Save",
-    "edit": "Edit",
-    "untrustedNotice": "This skill came from an untrusted source. Its body is stored as data (delimiter-wrapped) and must be vetted before it is enabled for an agent.",
-    "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Saving a changed body creates a new immutable version.",
-    "version": "v{version}"
+    "vettingNotice": "This skill was imported from a file. Read the body before you enable it: once enabled, agents follow it as review rules.",
+    "save": "Save skill",
+    "saving": "Saving…",
+    "reset": "Discard changes",
+    "saved": "Skill saved (v{version})",
+    "deleteTitle": "Delete skill",
+    "deleteBody": "Removes it from all agents. This can't be undone.",
+    "delete": "Delete",
+    "deleteConfirm": "Delete skill \"{name}\"? It will be removed from all agents."
+  },
+  "bodyView": {
+    "rendered": "Rendered",
+    "raw": "Raw",
+    "empty": "Nothing to preview."
+  },
+  "create": {
+    "title": "Create skill",
+    "subtitle": "Markdown review rules that agents can use.",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…"
+  },
+  "import": {
+    "title": "Import a skill",
+    "subtitle": "A .md file, or a .zip with a SKILL.md. Nothing is saved until you confirm.",
+    "file": "Skill file",
+    "fileHint": "Up to 1 MB. From an archive only SKILL.md is read; nothing in it is executed.",
+    "reading": "Reading the file…",
+    "wrongType": "Choose a .md or .zip file.",
+    "tooLarge": "The file is larger than 1 MB.",
+    "unreadable": "The file could not be read.",
+    "failed": "Import failed",
+    "untrustedNotice": "This text comes from someone else. Read it as written before saving. The skill is saved disabled.",
+    "source": "Read from {path}",
+    "ignored": "Ignored files ({count})",
+    "warnings": "Check before saving",
+    "bodyLabel": "Skill body",
+    "otherFile": "Choose another file",
+    "cancel": "Cancel",
+    "save": "Save skill",
+    "saving": "Saving…"
   }
 }

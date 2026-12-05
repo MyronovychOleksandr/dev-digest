@@ -1,5 +1,5 @@
-/* /agents/:id — Agent Editor (A2, L03). Left agent list + Config editor
-   (model + system prompt). Tab state lives in ?tab=. Ported from
+/* /agents/:id — Agent Editor (A2, L03). Left agent list + Config and Skills
+   tabs. Tab state lives in ?tab=. Ported from
    screen_agents.jsx. */
 "use client";
 
@@ -8,11 +8,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
 import { AppShell } from "../../../components/app-shell";
 import { AgentCard } from "../_components/AgentCard";
-import { AgentEditor } from "./_components/AgentEditor";
+import { AgentEditor, TABS } from "./_components/AgentEditor";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
 
-const VALID_TABS = ["config"];
+const VALID_TABS = TABS.map((tb) => tb.key);
 
 export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
@@ -84,6 +84,7 @@ export default function AgentEditorPage() {
               <AgentCard
                 key={a.id}
                 ag={a}
+                skillCount={a.skill_count}
                 active={a.id === id}
                 onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}

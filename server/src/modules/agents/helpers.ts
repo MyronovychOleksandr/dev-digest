@@ -9,7 +9,7 @@ import type { AgentRow, AgentVersionRow } from './repository.js';
  */
 
 /** Map a persisted agent row to the public `Agent` DTO. */
-export function toAgentDto(row: AgentRow): Agent {
+export function toAgentDto(row: AgentRow, skillCount?: number): Agent {
   return {
     id: row.id,
     name: row.name,
@@ -23,6 +23,7 @@ export function toAgentDto(row: AgentRow): Agent {
     strategy: row.strategy as ReviewStrategy,
     ci_fail_on: row.ciFailOn as CiFailOn,
     repo_intel: row.repoIntel,
+    ...(skillCount !== undefined ? { skill_count: skillCount } : {}),
   };
 }
 
@@ -39,6 +40,41 @@ export function toAgentVersionDto(row: AgentVersionRow): AgentVersion {
     config: AgentVersionConfig.parse(row.configJson),
     created_at: row.createdAt.toISOString(),
   };
+}
+
+/** One agent ⇄ skill link; position in the list is the prompt order. */
+export interface SkillLinkInput {
+  skillId: string;
+  enabled: boolean;
+}
+
+/** True when both lists link the same skills, in the same order, equally enabled. */
+export function sameSkillLinks(a: SkillLinkInput[], b: SkillLinkInput[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((link, i) => link.skillId === b[i]!.skillId && link.enabled === b[i]!.enabled)
+  );
+}
+
+/** Links for `skillIds` in that order; a skill already linked keeps its switch. */
+export function reorderSkillLinks(
+  current: SkillLinkInput[],
+  skillIds: string[],
+): SkillLinkInput[] {
+  const enabled = new Map(current.map((l) => [l.skillId, l.enabled]));
+  return skillIds.map((skillId) => ({ skillId, enabled: enabled.get(skillId) ?? true }));
+}
+
+/** `current` with `skillId` placed at `order` (default: the end). */
+export function placeSkillLink(
+  current: SkillLinkInput[],
+  skillId: string,
+  order?: number,
+): SkillLinkInput[] {
+  const links = current.filter((l) => l.skillId !== skillId);
+  const enabled = current.find((l) => l.skillId === skillId)?.enabled ?? true;
+  links.splice(Math.max(0, order ?? links.length), 0, { skillId, enabled });
+  return links;
 }
 
 /** Fields whose change bumps the agent's config version (anything but `enabled`). */

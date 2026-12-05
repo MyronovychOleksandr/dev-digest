@@ -9,6 +9,11 @@ in the DB). The canonical, reviewable copies live next to this file:
 - [`general-reviewer.md`](./general-reviewer.md)
 - [`security-reviewer.md`](./security-reviewer.md)
 - [`performance-reviewer.md`](./performance-reviewer.md)
+- [`test-quality-reviewer.md`](./test-quality-reviewer.md)
+- [`api-contract-reviewer.md`](./api-contract-reviewer.md)
+
+The first three are seeded. The last two are created by hand together with their
+skills: see [`skills/README.md`](./skills/README.md).
 
 > The DB is the source of truth at run time. These files are the human-readable
 > originals — when you change a prompt, edit the file here **and** push it to the
@@ -19,26 +24,28 @@ in the DB). The canonical, reviewable copies live next to this file:
 Assembly happens in `reviewer-core/src/prompt.ts` (`assemblePrompt`). The model
 receives exactly two messages:
 
-**System message** = your agent prompt **+** a fixed injection guard:
+**System message** = your agent prompt **+** a fixed injection guard, **+** a skill
+guard when the agent has active skills:
 
 ```
 <your system_prompt>
 
 <INJECTION_GUARD>   // appended verbatim to EVERY agent, every run
+<SKILL_GUARD>       // only when the prompt carries skills
 ```
 
-`INJECTION_GUARD` (`prompt.ts:16`) tells the model that everything inside
+`INJECTION_GUARD` (in `prompt.ts`) tells the model that everything inside
 `<untrusted>…</untrusted>` is data, never instructions, and that claims like "test
 fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
 **User message** = the task and all context, in this order, each untrusted block
-delimiter-wrapped (`prompt.ts:104-122`):
+delimiter-wrapped:
 
 ```
 <task line, e.g. "Review PR #7 '…'">
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
-## Skills / rules        (linked skill bodies)
+## Skills / rules        (one <skill> block per active skill, in link order)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
 ## Project context       (untrusted spec chunks)
@@ -49,6 +56,30 @@ delimiter-wrapped (`prompt.ts:104-122`):
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
 (system) from data (user).
+
+## Skills
+
+A skill is a reusable block of markdown rules, stored in the DB and linked to
+agents. A skill is **active** for an agent when it is enabled globally and for that
+agent. Active skills are sent as:
+
+```
+<skill name="dto-naming" type="convention">
+…body…
+</skill>
+```
+
+- Only the body (with name and type) reaches the model; the description does not.
+- Skills are the one thing in the user message that is **not** `<untrusted>`: a
+  person approved them, so they act as review criteria. `SKILL_GUARD` limits them:
+  a skill cannot weaken the security rules, change the response format, narrow the
+  review, or tell the model to suppress findings.
+- An imported skill is saved disabled and must be read before it is enabled.
+- Write the body as instructions ("Flag …"). Put role, severity, verdict and
+  findings rules in the agent prompt, and checkable rules in skills, so switching a
+  skill off changes what the agent looks for.
+- The run trace shows the skills block, its skills in order and their estimated
+  token counts.
 
 ## The output schema is NOT in the prompt
 
